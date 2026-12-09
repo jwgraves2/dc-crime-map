@@ -36,10 +36,10 @@ export function Trend(props:{months:Summary['months']; compact?:boolean}) {
     <div class="trend-labels"><span>{values()[0]&&short(values()[0][0])}</span><span>{values().at(-1)&&short(values().at(-1)![0])}</span></div>
   </div>;
 }
-export function IncidentDetails(props:{incident:Incident; center:Point; close:()=>void}) {
+export function IncidentDetails(props:{incident:Incident; center?:Point; close:()=>void}) {
   return <aside class="details-card" aria-label="Selected incident">
     <div class="section-head"><h3>{titleCase(props.incident.offense)}</h3><button aria-label="Close incident details" class="icon-button" onClick={props.close}>×</button></div>
-    <p>{titleCase(props.incident.block)} · {formatDistance(distance(props.center,props.incident.point))} from the selected location</p>
+    <p>{titleCase(props.incident.block)}<Show when={props.center}>{center=><> · {formatDistance(distance(center(),props.incident.point))} from the selected location</>}</Show></p>
     <dl>
       <div><dt>Method</dt><dd>{titleCase(props.incident.method)}</dd></div>
       <div><dt>Reported to MPD</dt><dd>{stamp(props.incident.reported)}</dd></div>
@@ -48,14 +48,15 @@ export function IncidentDetails(props:{incident:Incident; center:Point; close:()
     </dl>
   </aside>;
 }
-export function Results(props:{rows:Incident[]; center:Point; filters:Filters; onIncident:(incident:Incident)=>void}) {
+export function Results(props:{rows:Incident[]; center?:Point; filters:Filters; onIncident:(incident:Incident)=>void}) {
   const [sort,setSort]=createSignal<'date'|'offense'|'method'|'block'|'distance'>('date');
   const [reverse,setReverse]=createSignal(true);
   const [limit,setLimit]=createSignal(30);
   const summary=createMemo(()=>summarize(props.rows,props.filters));
   const ordered=createMemo(()=>{
     const sortBy=sort(), direction=reverse()?-1:1, basis=props.filters.basis;
-    return props.rows.map(row=>({row,meters:distance(props.center,row.point)})).sort((a,b)=>{
+    const center=props.center;
+    return props.rows.map(row=>({row,meters:center?distance(center,row.point):0})).sort((a,b)=>{
       let compare=0;
       if(sortBy==='date') compare=(a.row[basis]??0)-(b.row[basis]??0);
       else if(sortBy==='distance') compare=a.meters-b.meters;
@@ -64,8 +65,8 @@ export function Results(props:{rows:Incident[]; center:Point; filters:Filters; o
     });
   });
   function exportCsv() {
-    const headings=['Offense','Crime category','Method','Approximate block','Reported (Eastern)','Occurrence start (Eastern)','Occurrence end (Eastern)','Distance from selected location (ft)'];
-    const rows=ordered().map(({row,meters})=>[row.offense,categoryOf(row.offense),row.method,row.block,stamp(row.reported),stamp(row.start),stamp(row.end),Math.round(meters*FEET_PER_METER)]);
+    const headings=['Offense','Crime category','Method','Approximate block','Reported (Eastern)','Occurrence start (Eastern)','Occurrence end (Eastern)',...(props.center?['Distance from selected location (ft)']:[])];
+    const rows=ordered().map(({row,meters})=>[row.offense,categoryOf(row.offense),row.method,row.block,stamp(row.reported),stamp(row.start),stamp(row.end),...(props.center?[Math.round(meters*FEET_PER_METER)]:[])]);
     download('dc-crime-incidents.csv',[headings,...rows].map(record=>record.map(csvField).join(',')).join('\r\n'),'text/csv;charset=utf-8');
   }
   function sortHeader(key:ReturnType<typeof sort>,label:string) {
@@ -89,11 +90,11 @@ export function Results(props:{rows:Incident[]; center:Point; filters:Filters; o
         <div class="table-wrap" tabindex="0" aria-label="Incident table, horizontally scrollable">
           <table><thead><tr>
             {sortHeader('offense','Offense')}{sortHeader('date',props.filters.basis==='reported'?'Reported':'Occurrence start')}
-            {sortHeader('method','Method')}{sortHeader('block','Approximate block')}{sortHeader('distance','Distance')}
+            {sortHeader('method','Method')}{sortHeader('block','Approximate block')}<Show when={props.center}>{sortHeader('distance','Distance')}</Show>
           </tr></thead><tbody>
             <For each={ordered().slice(0,limit())}>{({row,meters})=><tr>
               <td><button class="text-button" onClick={()=>props.onIncident(row)}>{titleCase(row.offense)}</button></td><td>{stamp(row[props.filters.basis])}</td>
-              <td>{titleCase(row.method)}</td><td>{titleCase(row.block)}</td><td>{formatDistance(meters)}</td>
+              <td>{titleCase(row.method)}</td><td>{titleCase(row.block)}</td><Show when={props.center}><td>{formatDistance(meters)}</td></Show>
             </tr>}</For>
           </tbody></table>
         </div>

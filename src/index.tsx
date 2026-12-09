@@ -5,7 +5,7 @@ import { AddressInput, Field, FilterPanel, titleCase } from './controls';
 import {
   boundsOf, boundaryPoints, circle, corridor, dcDate, defaults, distance, EARLIEST, FEET_PER_METER, modeLabels,
   stamp, summarize, validDate, withinBoundary, type Boundary, type Filters, type Incident, type Mode,
-  type Place, type Point, type SavedPlace, type Trip,
+  type Neighborhoods, type Place, type Point, type SavedPlace, type Trip,
 } from './domain';
 import { CrimeMap } from './map';
 import { formatDistance, IncidentDetails, minutes, Results, Totals } from './results';
@@ -18,7 +18,7 @@ const weekdays=['','Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const timeOptions=['','overnight','morning','afternoon','evening'];
 const safePoint=([lon,lat]:Point)=>lon>-77.15 && lon<-76.86 && lat>38.79 && lat<39.02;
 type Tab='Explore'|'Saved places'|'Commutes'|'Compare';
-type Scope='radius'|'corridor'|'boundary'|'station';
+type Scope='radius'|'corridor'|'boundary'|'station'|'neighborhood';
 type Health={road:boolean;transit:boolean;boundaries:boolean;traffic:boolean};
 type RouteQuery={from:Point;to:Point;mode:Mode;time?:string;arrive?:boolean};
 const tripKey=(query:RouteQuery)=>JSON.stringify(query);
@@ -39,7 +39,7 @@ function initial() {
   if(weekdays.includes(weekday))filter.weekday=weekday;
   if(timeOptions.includes(time))filter.time=time;
   const point:Point=[Number(params.get('lon')),Number(params.get('lat'))];
-  return {filter,place:safePoint(point)?{point,label:'Shared map pin'}:landmark};
+  return {filter,place:safePoint(point)?{point,label:'Shared map pin'}:landmark,neighborhood:params.get('neighborhood')??''};
 }
 
 function easternToIso(value:string) {
@@ -60,6 +60,30 @@ function App() {
   const [filters,setFilters]=createSignal<Filters>(base.filter);
   const [health,setHealth]=createSignal<Health>();
   const [scope,setScope]=createSignal<Scope>('radius');
+  const [neighborhoods,setNeighborhoods]=createSignal<Neighborhoods>();
+  const [neighborhoodId,setNeighborhoodId]=createSignal('');
+  const [showNeighborhoods,setShowNeighborhoods]=createSignal(Boolean(base.neighborhood));
+  const [neighborhoodFailure,setNeighborhoodFailure]=createSignal('');
+  const neighborhood=createMemo(()=>neighborhoods()?.features.find(item=>item.properties.id===neighborhoodId()));
+  async function loadNeighborhoods() {
+    setNeighborhoodFailure('');
+    try {
+      const response=await fetch('/dc-neighborhoods.geojson');
+      if(!response.ok)throw new Error();
+      const data=await response.json() as Neighborhoods;
+      if(data.type!=='FeatureCollection'||!data.features.length)throw new Error();
+      setNeighborhoods(data);
+      if(base.neighborhood && data.features.some(item=>item.properties.id===base.neighborhood)) selectNeighborhood(base.neighborhood);
+    } catch {setNeighborhoodFailure('Neighborhood outlines could not load.');}
+  }
+  void loadNeighborhoods();
+  function selectNeighborhood(id:string) {
+    setNeighborhoodId(id);
+    if(id) {
+      setShowNeighborhoods(true);
+      setScope('neighborhood');
+    } else setScope('radius');
+  }
   const [studyData,setStudyData]=createSignal<Study>();
   const [failure,setFailure]=createSignal('');
   const [retry,setRetry]=createSignal(0);
@@ -109,10 +133,8 @@ function App() {
   }),undefined,{equals:(a,b)=>a.from===b.from&&a.to===b.to&&a.radius===b.radius&&a.basis===b.basis});
   const radius=createMemo(()=>filters().radius);
   const area=createMemo(()=>{
-    const searchRadius=radius();
-    if(!Number.isFinite(searchRadius) || searchRadius<50 || searchRadius>26400) return undefined;
-    if(scope()==='boundary') {
-      const shape=iso();
+    if(scope()==='boundary'||scope()==='neighborhood') {
+      const shape=scope()==='neighborhood'?neighborhood()?.geometry:iso();
       return shape?{shape,bounds:boundsOf(boundaryPoints(shape)),test:(point:Point)=>withinBoundary(point,shape)}:undefined;
     }
     if(scope()==='corridor') {
@@ -120,6 +142,8 @@ function App() {
       if(!lines.length || !Number.isFinite(feet) || feet<50 || feet>2640)return undefined;
       return {shape:undefined,bounds:boundsOf(lines.flat(),feet/FEET_PER_METER+1),test:corridor(lines,feet/FEET_PER_METER)};
     }
+    const searchRadius=radius();
+    if(!Number.isFinite(searchRadius) || searchRadius<50 || searchRadius>26400) return undefined;
     const center=scope()==='station'&&station()?station()!.point:place().point;
     const meters=searchRadius/FEET_PER_METER;
     const shape=circle(center,meters);
@@ -127,7 +151,7 @@ function App() {
   });
 
   createEffect(()=>{
-    const query=basisFilters(), kind=scope(), home=place(), shape=iso(), selected=route(), buffer=width(), metroStop=station();
+    const query=basisFilters(), kind=scope(), home=place(), shape=kind==='neighborhood'?neighborhood()?.geometry:iso(), selected=route(), buffer=width(), metroStop=station();
     retry();
     const settings={...defaults(),...query};
     const controller=new AbortController();
@@ -135,11 +159,11 @@ function App() {
     if(!validDate(query.from)||!validDate(query.to)||query.from<EARLIEST||query.to>dcDate()||query.from>query.to) {
       setFailure('Choose an ordered date range between January 2008 and today.');setLoading(false);return;
     }
-    if(!Number.isFinite(query.radius)||query.radius<50||query.radius>26400) {
+    if((kind==='radius'||kind==='station')&&(!Number.isFinite(query.radius)||query.radius<50||query.radius>26400)) {
       setFailure('Enter a radius from 50 feet to 5 miles.');setLoading(false);return;
     }
     let bounds, test:(p:Point)=>boolean;
-    if(kind==='boundary' && shape) {
+    if((kind==='boundary'||kind==='neighborhood') && shape) {
       bounds=boundsOf(boundaryPoints(shape)); test=p=>withinBoundary(p,shape);
     } else if(kind==='corridor' && selected?.lines.length) {
       if(!Number.isFinite(buffer)||buffer<50||buffer>2640){setFailure('Enter a corridor distance from 50 to 2,640 feet.');setLoading(false);return;}
@@ -162,7 +186,7 @@ function App() {
   createEffect(()=>{const incident=active();if(incident && !rows().some(row=>row.id===incident.id))setActive(undefined);});
   const methods=createMemo(()=>[...new Set((studyData()?.rows??[]).map(row=>row.method))].sort());
   const changeFilters=(patch:Partial<Filters>)=>setFilters(current=>({...current,...patch}));
-  const center=()=>scope()==='station'&&station()?station()!.point:scope()==='boundary'&&destination()?destination()!.point:place().point;
+  const center=()=>scope()==='neighborhood'?undefined:scope()==='station'&&station()?station()!.point:scope()==='boundary'&&destination()?destination()!.point:place().point;
 
 
   createEffect(()=>{
@@ -201,7 +225,7 @@ function App() {
   }
   function navigate(value:Tab) {
     setTab(value);
-    if(value==='Explore')setScope('radius');
+    if((value==='Explore' && scope()!=='neighborhood') || (value==='Commutes' && scope()==='neighborhood'))setScope('radius');
   }
   async function runRoute() {
     const target=destination();
@@ -251,6 +275,7 @@ function App() {
     for(const key of ['from','to','radius','basis','category','weekday','time'] as const)if(f[key])p.set(key,String(f[key]));
     for(const offense of f.offenses)p.append('offense',offense);
     for(const method of f.methods)p.append('method',method);
+    if(scope()==='neighborhood'&&neighborhood())p.set('neighborhood',neighborhoodId());
     if(shareLocation()){p.set('lon',place().point[0].toFixed(6));p.set('lat',place().point[1].toFixed(6));}
     return url.href;
   }
@@ -259,7 +284,7 @@ function App() {
     try{await navigator.clipboard.writeText(link);setShareStatus('Link copied.');}
     catch{setShareStatus('Copy the link below.');}
   }
-  const heading=()=>scope()==='corridor'?'Along the route':scope()==='boundary'?'Within travel-time boundary':scope()==='station'?station()?.label??'Near Metro':'Near this address';
+  const heading=()=>scope()==='neighborhood'?neighborhood()?.properties.name??'Neighborhood':scope()==='corridor'?'Along the route':scope()==='boundary'?'Within travel-time boundary':scope()==='station'?station()?.label??'Near Metro':'Near this address';
   const onMap=()=>tab()==='Explore'||tab()==='Commutes';
   return <>
     <header class="masthead">
@@ -276,9 +301,9 @@ function App() {
           <button class="subtle share-button" onClick={()=>{setShowShare(!showShare());setShareStatus('');setShareValue('');}}>Share filters</button>
         </div>
         <Show when={showShare()}><section class="card share-card">
-          <div class="section-head"><h2>Share this address-radius view</h2><button class="icon-button" aria-label="Close sharing" onClick={()=>setShowShare(false)}>×</button></div>
+          <div class="section-head"><h2>{scope()==='neighborhood'?'Share this neighborhood view':'Share this address-radius view'}</h2><button class="icon-button" aria-label="Close sharing" onClick={()=>setShowShare(false)}>×</button></div>
           <label class="check-inline"><input type="checkbox" checked={shareLocation()} onChange={event=>{setShareLocation(event.currentTarget.checked);setShareValue('');setShareStatus('');}}/> Include the current map pin coordinates</label>
-          <p class="mini">Links include filters. With the checkbox off, the recipient starts at the public example address. Saved place names, notes and destinations stay in your browser.</p>
+          <p class="mini">Links include filters. A neighborhood view keeps its selected neighborhood. In an address view, the recipient starts at the public example address unless you share the pin. Saved place names, notes and destinations stay in your browser.</p>
           <button class="primary" onClick={()=>void copyShare()}>Copy link</button>
           <Show when={shareValue()}><Field label="Share link"><input readOnly value={shareValue()} onFocus={event=>event.currentTarget.select()}/></Field></Show>
           <p aria-live="polite" class="mini">{shareStatus()}</p>
@@ -288,6 +313,20 @@ function App() {
             <AddressInput id="main-address" value={place().label==='Shared map pin'||place().label==='Map pin'?'':place().label} onSelect={selectPlace}/>
             <Show when={tab()==='Explore'}>
               <div class="address-meta"><span class="address-chip"><i/> {place().label}</span><button class="text-button" onClick={()=>{setSavePrefill(true);navigate('Saved places');}}>Save place</button></div>
+              <div class="neighborhood-controls">
+                <Field label="Neighborhood"><select value={scope()==='neighborhood'?neighborhoodId():''} disabled={!neighborhoods()} onChange={event=>selectNeighborhood(event.currentTarget.value)}>
+                  <option value="">Use address radius</option>
+                  <optgroup label="DC Health planning neighborhoods">
+                    <For each={neighborhoods()?.features.filter(item=>item.properties.group==='health')??[]}>{item=><option value={item.properties.id}>{item.properties.name}</option>}</For>
+                  </optgroup>
+                  <optgroup label="Business and community improvement districts">
+                    <For each={neighborhoods()?.features.filter(item=>item.properties.group==='business')??[]}>{item=><option value={item.properties.id}>{item.properties.name}</option>}</For>
+                  </optgroup>
+                </select></Field>
+                <label class="check-inline"><input type="checkbox" checked={showNeighborhoods()} disabled={!neighborhoods()} onChange={event=>setShowNeighborhoods(event.currentTarget.checked)}/> Show neighborhood outlines</label>
+                <p class="mini">DC Health planning areas and business districts. Local neighborhood lines can vary.</p>
+                <Show when={neighborhoodFailure()}><p class="error" role="status">{neighborhoodFailure()} <button class="text-button" onClick={()=>void loadNeighborhoods()}>Retry</button></p></Show>
+              </div>
             </Show>
             <Show when={tab()==='Commutes'}>
               <section class="commute-panel">
@@ -359,16 +398,16 @@ function App() {
                 <Show when={routeError()}><p class="error" role="alert">{routeError()}</p></Show>
               </section>
             </Show>
-            <FilterPanel value={filters()} change={changeFilters} methods={methods()}/>
+            <FilterPanel value={filters()} change={changeFilters} methods={methods()} hideRadius={scope()==='neighborhood'}/>
           </aside>
           <div class="map-column">
-            <CrimeMap place={scope()==='station'&&station()?station():place()} destination={tab()==='Commutes'?destination():undefined}
+            <CrimeMap place={scope()==='neighborhood'?undefined:scope()==='station'&&station()?station():place()} destination={tab()==='Commutes'?destination():undefined}
               boundary={area()?.shape} rows={rows()} lines={tab()==='Commutes'?(route()?.lines??[]):[]} stations={tab()==='Commutes'&&metroVisible()?metro():[]}
-              selected={active()} onIncident={incident=>selectIncident(incident,false)} onStation={selectStation}
+              selected={active()} neighborhoods={tab()==='Explore'&&showNeighborhoods()?neighborhoods():undefined} onNeighborhood={selectNeighborhood} onIncident={incident=>selectIncident(incident,false)} onStation={selectStation}
               onPin={point=>{if(safePoint(point))selectPlace({label:'Map pin',point});else setPinError('Choose a pin closer to DC.');}} />
             <Show when={pinError()}><p role="alert" class="error">{pinError()}</p></Show>
             <div class="card overview">
-              <div class="section-head"><div><h2>{heading()}</h2><p class="mini">{filters().from} to {filters().to} · {filters().basis==='reported'?'Report date':'Occurrence start'}{scope()!=='radius'?' · DC MPD coverage':''}</p></div>
+              <div class="section-head"><div><h2>{heading()}</h2><p class="mini">{filters().from} to {filters().to} · {filters().basis==='reported'?'Report date':'Occurrence start'}{scope()==='neighborhood'?(neighborhood()?.properties.group==='health'?' · DC Health planning area':' · Improvement district'):scope()!=='radius'?' · DC MPD coverage':''}</p></div>
                 <Show when={scope()!=='radius'}><button class="subtle" onClick={()=>setScope('radius')}>Return to address</button></Show>
               </div>
               <Totals rows={rows()} filters={filters()} waiting={loading()} error={failure()}/>
@@ -399,7 +438,7 @@ function App() {
       </Show>
       <footer>
         <p>Crime records cover a subset of incidents reported to DC MPD. Locations are approximate street blocks. Records can be revised and historical incidents do not predict future safety.</p>
-        <p><a href="https://opendata.dc.gov/search?q=crime%20incidents" target="_blank" rel="noreferrer">Open Data DC · MPD</a> · <a href="https://opendata.dc.gov/pages/addressing-in-dc" target="_blank" rel="noreferrer">DC Master Address Repository</a> · <a href="https://transitous.org/sources/" target="_blank" rel="noreferrer">Transitous sources</a> · <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noreferrer">FOSSGIS</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">Fix the map</a> · <a href="https://openrouteservice.org/" target="_blank" rel="noreferrer">openrouteservice</a> · <Show when={health()?.traffic}><a href="https://www.tomtom.com/" target="_blank" rel="noreferrer">TomTom</a> · </Show><a href="https://github.com/jwgraves2/dc-crime-map" target="_blank" rel="noreferrer">Source code</a></p>
+        <p><a href="https://opendata.dc.gov/search?q=crime%20incidents" target="_blank" rel="noreferrer">Open Data DC · MPD</a> · <a href="https://opendata.dc.gov/pages/addressing-in-dc" target="_blank" rel="noreferrer">DC Master Address Repository</a> · <a href="https://catalog.data.gov/dataset/dc-health-planning-neighborhoods" target="_blank" rel="noreferrer">DC Health planning neighborhoods</a> · <a href="https://catalog.data.gov/dataset/business-improvement-districts-75fcd" target="_blank" rel="noreferrer">DC business districts</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">Boundary data license</a> · <a href="https://transitous.org/sources/" target="_blank" rel="noreferrer">Transitous sources</a> · <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noreferrer">FOSSGIS</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">Fix the map</a> · <a href="https://openrouteservice.org/" target="_blank" rel="noreferrer">openrouteservice</a> · <Show when={health()?.traffic}><a href="https://www.tomtom.com/" target="_blank" rel="noreferrer">TomTom</a> · </Show><a href="https://github.com/jwgraves2/dc-crime-map" target="_blank" rel="noreferrer">Source code</a></p>
         <p>Saved places are stored in this browser. Address lookups and route requests send the required location to their respective data providers.</p>
       </footer>
     </main>

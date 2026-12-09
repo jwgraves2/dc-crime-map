@@ -1,4 +1,4 @@
-import type { MultiPolygon, Polygon } from 'geojson';
+import type { FeatureCollection, MultiPolygon, Polygon } from 'geojson';
 
 export type Point = [lng: number, lat: number];
 export type Bounds = [west: number, south: number, east: number, north: number];
@@ -20,6 +20,7 @@ export type Trip = {
 };
 export type Station = Place;
 export type Boundary = Polygon | MultiPolygon;
+export type Neighborhoods = FeatureCollection<Boundary,{id:string;name:string;group:'health'|'business'}>;
 export const DC_ZONE = 'America/New_York';
 export const EARLIEST = '2008-01-01';
 export const OFFENSES = [

@@ -95,7 +95,7 @@ export function Field(props:{label:string;children:JSX.Element}) {
   return <label class="field"><span>{props.label}</span>{props.children}</label>;
 }
 
-export function FilterPanel(props:{value: Filters; change:(patch:Partial<Filters>)=>void; methods:string[]}) {
+export function FilterPanel(props:{value: Filters; change:(patch:Partial<Filters>)=>void; methods:string[]; hideRadius?:boolean}) {
   const [customRadius,setCustomRadius]=createSignal(false);
   const [preset,setPreset]=createSignal(props.value.to===dcDate()?(ranges.find(([id])=>fromPreset(id)===props.value.from)?.[0]??'custom'):'custom');
   function toggle(field:'offenses'|'methods',value:string,checked:boolean) {
@@ -103,19 +103,19 @@ export function FilterPanel(props:{value: Filters; change:(patch:Partial<Filters
     props.change({[field]:checked?[...new Set([...old,value])]:old.filter(item=>item!==value)});
   }
   return <div class="filters">
-    <div class="filters-first">
-      <Field label="Search radius"><select aria-label="Search radius" value={customRadius()||!radii.some(r=>r[0]===props.value.radius)?'custom':props.value.radius} onChange={event=>{
+    <div class={props.hideRadius?'':'filters-first'}>
+      <Show when={!props.hideRadius}><Field label="Search radius"><select aria-label="Search radius" value={customRadius()||!radii.some(r=>r[0]===props.value.radius)?'custom':props.value.radius} onChange={event=>{
         const value=event.currentTarget.value;setCustomRadius(value==='custom');
         if(value!=='custom')props.change({radius:Number(value)});
       }}>
         <For each={radii}>{([value,label])=><option value={value}>{label}</option>}</For><option value="custom">Custom</option>
-      </select></Field>
+      </select></Field></Show>
       <Field label="Date range"><select aria-label="Date range" value={preset()} onChange={event=>{
         const value=event.currentTarget.value;setPreset(value);
         if(value!=='custom')props.change({from:fromPreset(value),to:dcDate()});
       }}><For each={ranges}>{([value,label])=><option value={value}>{label}</option>}</For><option value="custom">Custom</option></select></Field>
     </div>
-    <Show when={customRadius()||!radii.some(r=>r[0]===props.value.radius)}>
+    <Show when={!props.hideRadius&&(customRadius()||!radii.some(r=>r[0]===props.value.radius))}>
       <Field label="Custom radius in feet"><input type="number" min="50" max="26400" step="1" value={props.value.radius||''} onInput={event=>props.change({radius:Number(event.currentTarget.value)})}/></Field>
       <span class="mini">50 feet to 5 miles</span>
     </Show>

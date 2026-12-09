@@ -131,3 +131,32 @@ test('a connected boundary provider returns an inbound polygon and overlays DC i
   await page.getByRole('button',{name:'Heatmap',exact:true}).click();
   await expect(page.getByRole('button',{name:'Heatmap',exact:true})).toHaveAttribute('aria-pressed','true');
 });
+
+test('citywide neighborhood picker outlines and studies DC planning areas and improvement districts',async({page})=>{
+  await page.goto('/');
+  const picker=page.getByRole('combobox',{name:'Neighborhood',exact:true});
+  await expect(picker).toBeEnabled();
+  await expect(picker.locator('option')).toHaveCount(65);
+  await expect(picker.locator('option',{hasText:'Capitol Hill'}).first()).toBeAttached();
+  await page.getByRole('checkbox',{name:'Show neighborhood outlines'}).check();
+  await expect(page.getByRole('heading',{name:'Near this address'})).toBeVisible();
+  await picker.selectOption({label:'Dupont Circle BID'});
+  await expect(page.getByRole('heading',{name:'Dupont Circle BID',exact:true})).toBeVisible();
+  await loaded(page);
+  await expect(page.getByRole('columnheader',{name:'Distance',exact:true})).toHaveCount(0);
+  await picker.selectOption({label:'NoMa BID'});
+  await expect(page.getByRole('heading',{name:'NoMa BID',exact:true})).toBeVisible();
+  await loaded(page);
+  await picker.selectOption({label:'Adams Morgan'});
+  await expect(page.getByRole('heading',{name:'Adams Morgan',exact:true})).toBeVisible();
+  await loaded(page);
+  await page.getByRole('button',{name:'Share filters'}).click();
+  await page.getByRole('button',{name:'Copy link'}).click();
+  const link=new URL(await page.getByRole('textbox',{name:'Share link'}).inputValue());
+  expect(link.searchParams.get('neighborhood')).toMatch(/^health-/);
+  expect(link.searchParams.has('lon')).toBe(false);
+  await page.goto(link.href);
+  await expect(page.getByRole('heading',{name:'Adams Morgan',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Return to address'}).click();
+  await expect(page.getByRole('heading',{name:'Near this address'})).toBeVisible();
+});
