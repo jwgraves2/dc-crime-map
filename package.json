@@ -1,0 +1,31 @@
+{
+  "name": "dc-crime-map",
+  "version": "1.0.0",
+  "description": "Explore officially reported incidents and compare prospective DC addresses and commutes",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test test/*.test.mjs",
+    "test:e2e": "playwright test",
+    "preview": "wrangler dev",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "maplibre-gl": "5.24.1",
+    "solid-js": "1.9.20"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261208.1",
+    "@playwright/test": "1.65.2",
+    "@types/geojson": "7946.0.16",
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vite-plugin-solid": "2.11.17",
+    "wrangler": "4.172.1"
+  },
+  "private": true,
+  "type": "module"
+}
