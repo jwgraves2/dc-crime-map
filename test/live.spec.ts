@@ -107,3 +107,27 @@ test('live API paginates annual layers and returns scheduled WMATA alternatives'
   expect(trips[0].lines[0][0][1]).toBeCloseTo(38.89501,2);
   expect(trips[0].meters).toBeGreaterThan(500);
 });
+
+test('a connected boundary provider returns an inbound polygon and overlays DC incidents',async({page,request},info)=>{
+  test.skip(info.project.name!=='desktop Chromium','The live boundary workflow runs once.');
+  const health=await request.get('/api/health').then(response=>response.json());
+  test.skip(!health.boundaries,'This deployment has no boundary provider configured.');
+  await page.goto('/');
+  await page.getByRole('button',{name:'Saved places',exact:true}).click();
+  await page.getByRole('button',{name:'Add destination'}).click();
+  await address(page,'Find a destination address','50 Massachusetts Ave NE',/50 MASSACHUSETTS AVENUE NE/);
+  await page.getByRole('textbox',{name:'Custom name'}).fill('Union Station');
+  await page.getByRole('button',{name:'Save destination',exact:true}).click();
+  await page.getByRole('button',{name:'Set destination',exact:true}).click();
+  await page.getByText('Travel-time boundary',{exact:true}).click();
+  const response=page.waitForResponse(response=>response.url().endsWith('/api/boundary'));
+  await page.getByRole('button',{name:'Show travel-time area'}).click();
+  const polygon=await response;
+  expect(polygon.ok()).toBeTruthy();
+  const shape=await polygon.json();
+  expect(['Polygon','MultiPolygon']).toContain(shape.type);
+  await expect(page.getByRole('heading',{name:'Within travel-time boundary'})).toBeVisible();
+  await loaded(page);
+  await page.getByRole('button',{name:'Heatmap',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Heatmap',exact:true})).toHaveAttribute('aria-pressed','true');
+});

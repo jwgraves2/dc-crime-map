@@ -25,7 +25,7 @@ export function CrimeMap(props:{
   onMount(()=>{
     try {
       const instance=map=new maplibre.Map({container:element,style,center:[-77.035,38.905],zoom:12.3,
-        minZoom:9,maxZoom:20,maxBounds:[[-77.56,38.55],[-76.50,39.25]],attributionControl:{compact:true},
+        minZoom:7,maxZoom:20,maxBounds:[[-79.5,36.9],[-74.7,40.8]],attributionControl:{compact:true},
         renderWorldCopies:false});
       instance.addControl(new maplibre.NavigationControl({showCompass:false}),'top-right');
       instance.dragRotate.disable();
@@ -151,7 +151,7 @@ export function CrimeMap(props:{
       </div>
       <button class="subtle pin-button" aria-pressed={pinMode()} disabled={!ready()} onClick={()=>setPinMode(!pinMode())}>{pinMode()?'Click map to place pin':'Drop a pin'}</button>
     </div>
-    <Show when={mapError()}><div class="map-message" role="status">{mapError()}</div></Show>
+    <Show when={!ready() || mapError()}><div class="map-message" role="status">{mapError()||'Loading street map…'}</div></Show>
     <div class="map-key"><span><i class="dot violent"/>Violent</span><span><i class="dot property"/>Property</span><span><i class="dot other"/>Other</span></div>
   </section>;
 }

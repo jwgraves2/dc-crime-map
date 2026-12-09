@@ -101,3 +101,16 @@ test('TomTom traffic response uses provider duration and leg path',()=>{
   assert.equal(trip.seconds,480);
   assert.equal(trip.provider,'TomTom');
 });
+
+test('openrouteservice boundary requests a destination polygon in seconds',async t=>{
+  const geometry=circle(cityHall,1300);
+  const mock=t.mock.method(globalThis,'fetch',async(url,options)=>{
+    assert.equal(url,'https://api.openrouteservice.org/v2/isochrones/foot-walking');
+    assert.equal(options.method,'POST');
+    assert.deepEqual(JSON.parse(options.body),{locations:[cityHall],location_type:'destination',range:[1200],range_type:'time'});
+    return Response.json({features:[{geometry}]});
+  });
+  const shape=await isochrone({center:cityHall,mode:'walk',minutes:20},{ORS_KEY:'fixture'});
+  assert.deepEqual(shape,geometry);
+  assert.equal(mock.mock.callCount(),1);
+});

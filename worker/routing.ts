@@ -146,7 +146,7 @@ export async function route(input: ReturnType<typeof tripInput>, env: RoutingEnv
 }
 
 export async function isochrone(body: Record<string,unknown>, env: RoutingEnv) {
-  if(!env.ORS_KEY) throw new ApiError(503,'Travel-time boundaries need an openrouteservice key. Route and corridor tools are available separately.');
+  if(!env.ORS_KEY) throw new ApiError(503,'Travel-time boundaries need an openrouteservice key.');
   const center=point(body.center), mode=body.mode, minutes=body.minutes;
   if(typeof mode!=='string' || !isRoad(mode) || typeof minutes!=='number' || ![10,15,20,30,45,60].includes(minutes)) throw new ApiError(400,'Choose a road travel mode and boundary duration.');
   const data=await orsRequest<{features?: {geometry:Boundary}[]}>('isochrones/'+profiles[mode],env.ORS_KEY,{

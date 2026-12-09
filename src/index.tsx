@@ -341,12 +341,12 @@ function App() {
                   </Show>
                 </Show>
                 <details><summary>Travel-time boundary</summary>
-                  <p class="mini">Show areas that can reach the saved destination by the selected road mode.</p>
+                  <p class="mini">Show areas that can reach the saved destination by the selected road mode. The boundary estimates travel time without live traffic.</p>
                   <Field label="Maximum travel time"><select value={boundaryMinutes()} onChange={event=>setBoundaryMinutes(Number(event.currentTarget.value))}>
                     <For each={[10,15,20,30,45,60]}>{n=><option value={n}>{n} min</option>}</For>
                   </select></Field>
                   <button class="subtle" disabled={!destination()||routeBusy()||['transit','traffic'].includes(mode())||!health()?.boundaries} onClick={()=>void runBoundary()}>Show travel-time area</button>
-                  <Show when={!health()?.boundaries}><p class="mini">Travel-time areas are unavailable until openrouteservice is connected.</p></Show>
+                  <Show when={!health()?.boundaries}><p class="mini">Travel-time areas are unavailable until a routing provider is connected.</p></Show>
                   <Show when={['transit','traffic'].includes(mode()) && health()?.boundaries}><p class="mini">Choose walking, cycling or driving for travel-time areas.</p></Show>
                 </details>
                 <button class="subtle" aria-pressed={metroVisible()} onClick={()=>void metroToggle()}>{metroVisible()?'Hide Metro stations':'Show Metro stations'}</button>

@@ -1,5 +1,7 @@
 # DC Crime Explorer
 
+[Open the public app](https://dc-crime-explorer.wiltongraves.workers.dev)
+
 A public, mobile-first address and commute research tool for Washington, DC. It runs on SolidJS, TypeScript, and MapLibre, with a Cloudflare Worker serving the static frontend and provider integrations. Saved properties, destinations, rent, listing URLs, and notes live in browser storage.
 
 ## Data and calculations
@@ -28,7 +30,7 @@ Mapbox Directions, Matrix, and Isochrone had free allowances listed on its [pric
 
 ### Enabling optional modes
 
-Add `ORS_KEY` as a Cloudflare Worker secret to enable inbound travel-time boundaries. The app requests a destination-based polygon, an estimate derived from the road or path network. Mapped boundary results cover DC crime data even when the route or polygon extends into another jurisdiction. Add `TOMTOM_KEY` to enable traffic-aware driving. Use the respective providers' free plans to prevent overage charges. These settings are discovered through the service-status endpoint. Keys belong in Worker secrets and are never bundled in the frontend.
+Add `ORS_KEY` as a Cloudflare Worker secret to enable inbound boundaries. The app requests a destination-based polygon, an estimate derived from the road or path network. Mapped boundary results cover DC crime data even when the route or polygon extends into another jurisdiction. Add `TOMTOM_KEY` to enable traffic-aware driving. Use the respective providers' free plans to prevent overage charges. These settings are discovered through the service-status endpoint. Keys belong in Worker secrets and are never bundled in the frontend.
 
 ## Run, test and deploy
 
@@ -44,4 +46,4 @@ npm run preview
 
 In another terminal, install the test browsers with `npx playwright install chromium webkit` and run `npm run test:e2e`. The suite uses public addresses and live providers. To target a deployed instance, set `EXPLORER_URL` to its base URL. The browser flows cover desktop Chromium and iPhone-sized WebKit. The native tests cover distance, buffers, date filtering, duplicate normalization and routing response parsing.
 
-Use `npm run deploy` after Cloudflare authentication. The first deployment creates the SQLite-backed routing quota object. The repository contains no API keys or saved user addresses. The default example is the public Wilson Building address.
+Use `npm run deploy` after Cloudflare authentication. The first deployment creates the SQLite-backed routing quota object. The repository contains no API keys or saved user addresses. In the public deployment, the browser suite checks the core experience. The boundary-specific test runs only when a boundary provider is connected. The default example is the public Wilson Building address.
