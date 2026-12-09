@@ -36,9 +36,9 @@ export function Trend(props:{months:Summary['months']; compact?:boolean}) {
     <div class="trend-labels"><span>{values()[0]&&short(values()[0][0])}</span><span>{values().at(-1)&&short(values().at(-1)![0])}</span></div>
   </div>;
 }
-export function IncidentDetails(props:{incident:Incident; center?:Point; close:()=>void}) {
-  return <aside class="details-card" aria-label="Selected incident">
-    <div class="section-head"><h3>{titleCase(props.incident.offense)}</h3><button aria-label="Close incident details" class="icon-button" onClick={props.close}>×</button></div>
+export function IncidentDetails(props:{incident:Incident; center?:Point; close?:()=>void; onMap?:boolean}) {
+  return <aside class="details-card" aria-label={props.onMap?'Incident on map':'Selected incident'}>
+    <div class="section-head"><h3>{titleCase(props.incident.offense)}</h3><Show when={props.close}><button aria-label="Close incident details" class="icon-button" onClick={()=>props.close?.()}>×</button></Show></div>
     <p>{titleCase(props.incident.block)}<Show when={props.center}>{center=><> · {formatDistance(distance(center(),props.incident.point))} from the selected location</>}</Show></p>
     <dl>
       <div><dt>Method</dt><dd>{titleCase(props.incident.method)}</dd></div>

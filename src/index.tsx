@@ -403,7 +403,7 @@ function App() {
           <div class="map-column">
             <CrimeMap place={scope()==='neighborhood'?undefined:scope()==='station'&&station()?station():place()} destination={tab()==='Commutes'?destination():undefined}
               boundary={area()?.shape} rows={rows()} lines={tab()==='Commutes'?(route()?.lines??[]):[]} stations={tab()==='Commutes'&&metroVisible()?metro():[]}
-              selected={active()} neighborhoods={tab()==='Explore'&&showNeighborhoods()?neighborhoods():undefined} onNeighborhood={selectNeighborhood} onIncident={incident=>selectIncident(incident,false)} onStation={selectStation}
+              selected={active()} center={center()} onCloseIncident={()=>setActive(undefined)} neighborhoods={tab()==='Explore'&&showNeighborhoods()?neighborhoods():undefined} onNeighborhood={selectNeighborhood} onIncident={incident=>selectIncident(incident,false)} onStation={selectStation}
               onPin={point=>{if(safePoint(point))selectPlace({label:'Map pin',point});else setPinError('Choose a pin closer to DC.');}} />
             <Show when={pinError()}><p role="alert" class="error">{pinError()}</p></Show>
             <div class="card overview">

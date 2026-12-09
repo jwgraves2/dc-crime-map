@@ -160,3 +160,61 @@ test('citywide neighborhood picker outlines and studies DC planning areas and im
   await page.getByRole('button',{name:'Return to address'}).click();
   await expect(page.getByRole('heading',{name:'Near this address'})).toBeVisible();
 });
+
+test('an individual map point previews on hover and opens details on click or tap',async({page},info)=>{
+  const point=[-77.031355163564,38.895010123449];
+  await page.route('**/api/incidents?*',route=>route.fulfill({json:{
+    rows:[{
+      id:'map-popup-test',point,offense:'ROBBERY',method:'KNIFE',block:'1300 BLOCK OF PENNSYLVANIA AVENUE NW',
+      reported:Date.parse('2026-01-15T18:00:00Z'),start:Date.parse('2026-01-14T23:30:00Z'),end:null,
+    }],
+    next:null,discarded:0,retrievedAt:'2026-02-01T12:00:00.000Z',
+  }}));
+  await page.goto('/?from=2026-01-01&to=2026-01-31');
+  await loaded(page);
+  const map=page.getByLabel('Interactive crime map');
+  await expect(map.getByRole('button',{name:'Drop a pin'})).toBeEnabled();
+  const marker=map.locator('.study-marker').first();
+  await expect(marker).toBeVisible();
+  const details=map.getByLabel('Incident on map');
+  const close=details.getByRole('button',{name:'Close incident details'});
+  const mobile=info.project.name==='iPhone-sized WebKit';
+
+  async function location() {
+    const box=(await marker.boundingBox())!;
+    return {x:box.x+box.width/2,y:box.y+box.height-2};
+  }
+
+  for(const mode of ['Points','Clusters']) {
+    await map.getByRole('button',{name:mode,exact:true}).click();
+    await expect(async()=>{
+      await map.scrollIntoViewIfNeeded();
+      const {x,y}=await location();
+      if(mobile) await page.touchscreen.tap(x,y);
+      else {
+        await page.mouse.move(x-30,y);
+        await page.mouse.move(x,y);
+      }
+      await expect(details).toBeVisible({timeout:1000});
+    }).toPass({timeout:12000});
+    await expect(details).toContainText('Robbery');
+    await expect(details).toContainText('Knife');
+    await expect(details).toContainText('1300 Block Of Pennsylvania Avenue Nw');
+    await expect(details).toContainText('Reported to MPD');
+    await expect(details).toContainText('Jan 15, 2026');
+    await expect(details).toContainText('Occurrence start');
+    await expect(details).toContainText('Jan 14, 2026');
+    if(!mobile) {
+      await expect(close).toHaveCount(0);
+      await page.getByRole('heading',{name:'Crime near an address'}).hover();
+      await expect(details).toHaveCount(0);
+      await map.scrollIntoViewIfNeeded();
+      const {x,y}=await location();
+      await page.mouse.click(x,y);
+      await page.getByRole('heading',{name:'Crime near an address'}).hover();
+    }
+    await expect(close).toBeVisible();
+    await close.click();
+    await expect(details).toHaveCount(0);
+  }
+});

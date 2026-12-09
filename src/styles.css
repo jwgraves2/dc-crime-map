@@ -179,3 +179,16 @@ footer { border-top: 1px solid var(--line); margin-top: 22px; padding: 15px 0; d
   *,*::before,*::after { animation-duration: .01ms !important; scroll-behavior: auto !important; }
 }
 .neighborhood-controls { display: grid; gap: 4px; margin-bottom: 12px; }
+
+.study-marker { pointer-events: none; }
+.map-incident {
+  position: absolute; z-index: 2; right: 12px; bottom: 57px;
+  width: min(340px, calc(100% - 24px)); max-height: calc(100% - 130px);
+  overflow: auto; border-radius: 12px; box-shadow: 0 4px 18px #112c3630;
+}
+.map-incident-preview { pointer-events: none; }
+.map-incident .details-card { padding: 12px; font-size: .88rem; }
+.map-incident .section-head { margin-bottom: 5px; align-items: center; }
+.map-incident .icon-button { min-width: 36px; min-height: 36px; flex: none; }
+.map-incident dl { margin-top: 7px; gap: 6px 10px; }
+.map-incident dt, .map-incident dd { font-size: .8rem; }

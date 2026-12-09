@@ -1,7 +1,8 @@
-import { createEffect, createSignal, onCleanup, onMount, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js';
 import maplibre, { type GeoJSONSource, type Map as GLMap } from 'maplibre-gl';
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
 import { categoryOf, type Boundary, type Incident, type Neighborhoods, type Place, type Point } from './domain';
+import { IncidentDetails } from './results';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 type Display = 'clusters' | 'points' | 'heat';
@@ -13,6 +14,7 @@ export function CrimeMap(props:{
   place:Place | undefined; destination?:Place; boundary?:Boundary; rows:Incident[];
   lines:Point[][]; stations:Place[]; selected:Incident | undefined;
   neighborhoods?:Neighborhoods; onNeighborhood:(id:string)=>void;
+  center?:Point; onCloseIncident:()=>void;
   onIncident:(incident:Incident)=>void; onStation:(station:Place)=>void; onPin:(point:Point)=>void;
 }) {
   let element!: HTMLDivElement, map: GLMap | undefined;
@@ -20,6 +22,10 @@ export function CrimeMap(props:{
   const [mapError,setMapError]=createSignal('');
   const [display,setDisplay]=createSignal<Display>('clusters');
   const [pinMode,setPinMode]=createSignal(false);
+  const [hovered,setHovered]=createSignal<Incident>();
+  const byId=createMemo(()=>new Map(props.rows.map(row=>[row.id,row])));
+  const preview=()=>pinMode()?undefined:props.selected??hovered();
+  const pinned=()=>Boolean(props.selected && preview()?.id===props.selected.id);
   let mapMarker:maplibre.Marker|undefined;
   let destMarker:maplibre.Marker|undefined;
   let selectedMarker:maplibre.Marker|undefined;
@@ -73,12 +79,30 @@ export function CrimeMap(props:{
         }});
         instance.addLayer({id:'station-label',type:'symbol',source:'station',layout:{'text-field':'M','text-size':8,
           'text-allow-overlap':true},paint:{'text-color':'white'}});
+        const pointLayers=['raw','single','clusters','stations'];
+        const nearby=(point:maplibre.Point, layers:string[], padding:number)=>{
+          return instance.queryRenderedFeatures(point,{layers})[0] ??
+            instance.queryRenderedFeatures([
+              [point.x-padding,point.y-padding],[point.x+padding,point.y+padding],
+            ],{layers})[0];
+        };
+        instance.on('mousemove',event=>{
+          if(pinMode() || instance.isMoving() || !window.matchMedia('(any-hover: hover)').matches) return;
+          const hit=nearby(event.point,pointLayers,5);
+          setHovered(hit && byId().get(String(hit.properties.incidentId)));
+          const neighborhood=props.neighborhoods && instance.queryRenderedFeatures(event.point,{layers:['neighborhood-fill']}).length;
+          instance.getCanvas().style.cursor=hit||neighborhood?'pointer':'';
+        });
+        instance.on('mouseout',()=>setHovered(undefined));
+        instance.on('movestart',()=>setHovered(undefined));
         instance.on('click',event=>{
           if(pinMode()) {
             props.onPin([event.lngLat.lng,event.lngLat.lat]);setPinMode(false);return;
           }
-          const selected=instance.queryRenderedFeatures(event.point,{layers:['raw','single','clusters','stations','neighborhood-fill']})[0];
-          if(!selected) return;
+          const selected=nearby(event.point,pointLayers,10) ??
+            instance.queryRenderedFeatures(event.point,{layers:['neighborhood-fill']})[0];
+          setHovered(undefined);
+          if(!selected) {props.onCloseIncident();return;}
           if(selected.layer.id==='clusters' && selected.geometry.type==='Point') {
             const center=selected.geometry.coordinates as Point;
             void (instance.getSource('cluster') as GeoJSONSource).getClusterExpansionZoom(selected.properties.cluster_id)
@@ -93,14 +117,10 @@ export function CrimeMap(props:{
             const station=props.stations[Number(selected.properties.index)];
             if(station) props.onStation(station);
           } else {
-            const incident=props.rows[Number(selected.properties.index)];
+            const incident=byId().get(String(selected.properties.incidentId));
             if(incident) props.onIncident(incident);
           }
         });
-        for(const layer of ['raw','single','clusters','stations','neighborhood-fill']) {
-          instance.on('mouseenter',layer,()=>{instance.getCanvas().style.cursor='pointer';});
-          instance.on('mouseleave',layer,()=>{instance.getCanvas().style.cursor=pinMode()?'crosshair':'';});
-        }
         setReady(true);
       });
       onCleanup(()=>{resize.disconnect();instance.remove();});
@@ -111,13 +131,15 @@ export function CrimeMap(props:{
   const source = (id:string, data:FeatureCollection) => (map?.getSource(id) as GeoJSONSource | undefined)?.setData(data);
   createEffect(()=>{
     if(!ready())return;
-    const data=collection(props.rows.map((row,index)=>feature({type:'Point',coordinates:row.point},{index,category:categoryOf(row.offense)})));
+    setHovered(undefined);
+    const data=collection(props.rows.map(row=>feature({type:'Point',coordinates:row.point},{incidentId:row.id,category:categoryOf(row.offense)})));
     source('point',data);
     source('cluster',data);
   });
   createEffect(()=>{
     if(!ready())return;
     const mode=display();
+    setHovered(undefined);
     for(const [id,show] of [['heat',mode==='heat'],['raw',mode==='points'],['single',mode==='clusters'],['clusters',mode==='clusters'],['cluster-label',mode==='clusters']] as const) {
       map?.setLayoutProperty(id,'visibility',show?'visible':'none');
     }
@@ -138,7 +160,10 @@ export function CrimeMap(props:{
   });
   function marker(place:Place | Incident | undefined, previous:maplibre.Marker|undefined, color:string) {
     previous?.remove();
-    return place && map ? new maplibre.Marker({color}).setLngLat(place.point).addTo(map) : undefined;
+    if(!place || !map) return undefined;
+    const marker=new maplibre.Marker({color}).setLngLat(place.point).addTo(map);
+    marker.getElement().classList.add('study-marker');
+    return marker;
   }
   createEffect(()=>{if(ready()) mapMarker=marker(props.place,mapMarker,'#067b74');});
   createEffect(()=>{if(ready()) destMarker=marker(props.destination,destMarker,'#4553a1');});
@@ -155,8 +180,15 @@ export function CrimeMap(props:{
       map.fitBounds(bounds,{padding:56,maxZoom:16,duration:450});
     } else if(points.length) map.easeTo({center:points[0],zoom:14,duration:450});
   });
-  createEffect(()=>{if(ready() && map) map.getCanvas().style.cursor=pinMode()?'crosshair':'';});
-  return <section class="map-frame" aria-label="Interactive crime map">
+  createEffect(()=>{
+    if(!ready() || !map) return;
+    const dropPin=pinMode();
+    if(dropPin)setHovered(undefined);
+    map.getCanvas().style.cursor=dropPin?'crosshair':'';
+  });
+  return <section class="map-frame" aria-label="Interactive crime map" onKeyDown={event=>{
+    if(event.key==='Escape') {setHovered(undefined);props.onCloseIncident();}
+  }}>
     <div class="map-canvas" ref={element}/>
     <div class="map-actions">
       <div class="segments map-switch" aria-label="Incident display">
@@ -167,6 +199,13 @@ export function CrimeMap(props:{
       <button class="subtle pin-button" aria-pressed={pinMode()} disabled={!ready()} onClick={()=>setPinMode(!pinMode())}>{pinMode()?'Click map to place pin':'Drop a pin'}</button>
     </div>
     <Show when={!ready() || mapError()}><div class="map-message" role="status">{mapError()||'Loading street map…'}</div></Show>
+    <Show when={preview()}>{incident=>
+      <div class="map-incident" classList={{'map-incident-preview':!pinned()}}>
+        <IncidentDetails incident={incident()} center={props.center} onMap close={pinned()?()=>{
+          setHovered(undefined);props.onCloseIncident();
+        }:undefined}/>
+      </div>
+    }</Show>
     <div class="map-key"><span><i class="dot violent"/>Violent</span><span><i class="dot property"/>Property</span><span><i class="dot other"/>Other</span></div>
   </section>;
 }
